@@ -1,0 +1,15 @@
+{
+  "redirects": [
+    { "source": "/play", "destination": "/play/", "permanent": true }
+  ],
+  "rewrites": [
+    { "source": "/app-ads.txt", "destination": "https://chess.zigrax.com/app-ads.txt" },
+    { "source": "/privacy-policy.html", "destination": "https://chess.zigrax.com/privacy-policy.html" },
+    { "source": "/terms.html", "destination": "https://chess.zigrax.com/terms.html" },
+    { "source": "/delete-account.html", "destination": "https://chess.zigrax.com/delete-account.html" },
+    { "source": "/play/:path*", "destination": "https://chess.zigrax.com/play/:path*" },
+    { "source": "/source/:path*", "destination": "https://chess.zigrax.com/source/:path*" },
+    { "source": "/g/:path*", "destination": "https://chess.zigrax.com/g/:path*" },
+    { "source": "/t/:path*", "destination": "https://chess.zigrax.com/t/:path*" }
+  ]
+}
