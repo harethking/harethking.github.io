@@ -25,15 +25,15 @@
     },
     {
       "source": "/play/",
-      "destination": "https://harethking.github.io/zigrax-web/index.html"
+      "destination": "https://zigrax-web.vercel.app/"
     },
     {
       "source": "/play/index.html",
-      "destination": "https://harethking.github.io/zigrax-web/index.html"
+      "destination": "https://zigrax-web.vercel.app/"
     },
     {
       "source": "/play/:path+",
-      "destination": "https://harethking.github.io/zigrax-web/:path+"
+      "destination": "https://zigrax-web.vercel.app/:path+"
     },
     {
       "source": "/source/:path*",
