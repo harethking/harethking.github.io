@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>لوحة تحكم استرجاع الصور</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+  :root { --bg:#0B1020; --card:#161D31; --card2:#1d2640; --accent:#00C2A8; --accent2:#2D6BFF; --text:#fff; --muted:#8A94B0; --danger:#FF5C7A; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family: system-ui, "Segoe UI", Tahoma, sans-serif; }
+  header { padding:18px 20px; display:flex; align-items:center; justify-content:space-between; gap:12px; border-bottom:1px solid #222b45; }
+  h1 { font-size:20px; margin:0; }
+  main { max-width:1100px; margin:0 auto; padding:20px; }
+  .btn { border:0; border-radius:12px; padding:10px 16px; font-weight:700; cursor:pointer; color:#fff; background:linear-gradient(135deg,var(--accent),var(--accent2)); font-size:14px; }
+  .btn.ghost { background:var(--card2); color:var(--accent); }
+  .btn.danger { background:var(--card2); color:var(--danger); }
+  .btn:disabled { opacity:.5; cursor:default; }
+  .login { max-width:360px; margin:80px auto; background:var(--card); padding:28px; border-radius:18px; text-align:center; }
+  input { width:100%; padding:12px; border-radius:12px; border:1px solid #2a3455; background:var(--bg); color:#fff; font-size:15px; margin:14px 0; }
+  .err { color:var(--danger); min-height:20px; font-size:14px; }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:12px; margin-bottom:20px; }
+  .stat { background:var(--card); border-radius:16px; padding:16px; }
+  .stat b { display:block; font-size:24px; margin-top:6px; }
+  .stat small { color:var(--muted); }
+  .bar { height:8px; background:var(--bg); border-radius:8px; margin-top:10px; overflow:hidden; }
+  .bar i { display:block; height:100%; background:linear-gradient(90deg,var(--accent),var(--accent2)); }
+  .list { display:grid; gap:12px; }
+  .row { background:var(--card); border-radius:16px; padding:16px; display:flex; flex-wrap:wrap; align-items:center; gap:14px; }
+  .row .info { flex:1; min-width:220px; }
+  .row .id { font-family:monospace; color:var(--muted); font-size:12px; }
+  .row .meta { margin-top:6px; font-size:14px; }
+  .left { color:var(--accent); font-weight:700; }
+  .left.soon { color:var(--danger); }
+  .empty { text-align:center; color:var(--muted); padding:60px 0; }
+  .modal { position:fixed; inset:0; background:rgba(0,0,0,.85); display:none; flex-direction:column; z-index:10; }
+  .modal.open { display:flex; }
+  .modal .top { display:flex; justify-content:space-between; align-items:center; padding:14px 20px; background:var(--card); }
+  .grid { flex:1; overflow:auto; padding:16px; display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:10px; align-content:start; }
+  .cell { background:var(--card); border-radius:12px; overflow:hidden; position:relative; }
+  .cell img, .cell video { width:100%; height:160px; object-fit:cover; display:block; background:#000; cursor:pointer; }
+  .cell .nm { font-size:11px; color:var(--muted); padding:6px 8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .viewer { position:fixed; inset:0; background:#000; display:none; align-items:center; justify-content:center; z-index:20; }
+  .viewer.open { display:flex; }
+  .viewer img, .viewer video { max-width:100%; max-height:100%; }
+  .viewer .close { position:absolute; top:14px; left:14px; }
+</style>
+</head>
+<body>
+
+<div id="loginView" class="login">
+  <h1>لوحة تحكم استرجاع الصور</h1>
+  <input id="pass" type="password" placeholder="كلمة السر" autocomplete="current-password">
+  <div class="err" id="loginErr"></div>
+  <button class="btn" id="loginBtn" style="width:100%">دخول</button>
+</div>
+
+<div id="appView" style="display:none">
+  <header>
+    <h1>📁 النسخ المرفوعة</h1>
+    <div style="display:flex;gap:8px">
+      <button class="btn ghost" id="refreshBtn">تحديث</button>
+      <button class="btn danger" id="logoutBtn">خروج</button>
+    </div>
+  </header>
+  <main>
+    <div class="stats">
+      <div class="stat"><small>عدد العمليات</small><b id="sCount">0</b></div>
+      <div class="stat"><small>عدد الملفات المضغوطة</small><b id="sParts">0</b></div>
+      <div class="stat"><small>المساحة المستخدمة (من 1GB)</small><b id="sSize">0</b><div class="bar"><i id="sBar" style="width:0"></i></div></div>
+    </div>
+    <div class="list" id="list"></div>
+  </main>
+</div>
+
+<div class="modal" id="modal">
+  <div class="top">
+    <div><b id="mTitle"></b> <small id="mStatus" style="color:var(--muted)"></small></div>
+    <button class="btn ghost" id="mClose">إغلاق</button>
+  </div>
+  <div class="grid" id="mGrid"></div>
+</div>
+
+<div class="viewer" id="viewer"><button class="btn ghost close" id="vClose">✕</button><div id="vBody"></div></div>
+
+<script>
+const FN = "https://awollmwahlczurrtjweg.supabase.co/functions/v1/recovery-admin";
+const KEY = "sb_publishable_4eaby42Qz7Rr4nbvv3Biog_g5FzAaSW";
+const $ = (id) => document.getElementById(id);
+let password = "";
+let objectUrls = [];
+
+function store(k, v) { try { v == null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v); } catch (e) {} }
+function load(k) { try { return sessionStorage.getItem(k) || ""; } catch (e) { return ""; } }
+
+async function api(body) {
+  const r = await fetch(FN, { method: "POST", headers: { "Content-Type": "application/json", apikey: KEY, "x-admin-password": password }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(j.error || ("خطأ " + r.status)); e.status = r.status; throw e; }
+  return j;
+}
+
+const fmtSize = (b) => b >= 1073741824 ? (b / 1073741824).toFixed(2) + " GB" : b >= 1048576 ? (b / 1048576).toFixed(1) + " MB" : (b / 1024).toFixed(0) + " KB";
+const fmtDate = (iso) => new Date(iso).toLocaleString("ar-IQ", { dateStyle: "medium", timeStyle: "short" });
+function left(iso) {
+  const ms = new Date(iso) - Date.now();
+  if (ms <= 0) return { t: "منتهي (ينحذف خلال ساعة)", soon: true };
+  const h = Math.floor(ms / 3600000), m = Math.floor(ms % 3600000 / 60000);
+  return { t: `${h} ساعة و ${m} دقيقة`, soon: h < 6 };
+}
+
+async function login() {
+  password = $("pass").value.trim();
+  $("loginErr").textContent = "";
+  $("loginBtn").disabled = true;
+  try {
+    await refresh();
+    store("rp_pass", password);
+    $("loginView").style.display = "none";
+    $("appView").style.display = "block";
+  } catch (e) {
+    $("loginErr").textContent = e.message;
+  }
+  $("loginBtn").disabled = false;
+}
+
+async function refresh() {
+  const data = await api({ action: "list" });
+  $("sCount").textContent = data.sessions.length;
+  $("sParts").textContent = data.sessions.reduce((s, x) => s + x.parts.length, 0);
+  $("sSize").textContent = fmtSize(data.total);
+  $("sBar").style.width = Math.min(100, data.total / 1073741824 * 100) + "%";
+  const list = $("list");
+  list.innerHTML = "";
+  if (!data.sessions.length) { list.innerHTML = '<div class="empty">لا توجد نسخ مرفوعة حالياً</div>'; return; }
+  for (const s of data.sessions) {
+    const l = left(s.expires);
+    const row = document.createElement("div");
+    row.className = "row";
+    row.innerHTML = `
+      <div class="info">
+        <div>📦 رُفعت: <b>${fmtDate(s.created)}</b></div>
+        <div class="meta">${s.parts.length} ملف مضغوط · ${fmtSize(s.size)} · يُحذف بعد: <span class="left ${l.soon ? "soon" : ""}">${l.t}</span></div>
+        <div class="id">${s.id}</div>
+      </div>`;
+    const view = document.createElement("button");
+    view.className = "btn"; view.textContent = "عرض";
+    view.onclick = () => openSession(s);
+    const del = document.createElement("button");
+    del.className = "btn danger"; del.textContent = "حذف";
+    del.onclick = () => removeSession(s, del);
+    row.append(view, del);
+    list.append(row);
+  }
+}
+
+async function removeSession(s, btn) {
+  if (!confirm("حذف هذه النسخة نهائياً؟ لا يمكن التراجع.")) return;
+  btn.disabled = true;
+  try { await api({ action: "delete", session: s.id }); await refresh(); }
+  catch (e) { alert(e.message); btn.disabled = false; }
+}
+
+function clearUrls() { objectUrls.forEach(URL.revokeObjectURL); objectUrls = []; }
+
+async function openSession(s) {
+  clearUrls();
+  $("mTitle").textContent = fmtDate(s.created);
+  $("mStatus").textContent = "جاري التحميل...";
+  $("mGrid").innerHTML = "";
+  $("modal").classList.add("open");
+  try {
+    const { urls } = await api({ action: "view", session: s.id });
+    let count = 0;
+    for (let i = 0; i < urls.length; i++) {
+      $("mStatus").textContent = `تحميل الجزء ${i + 1}/${urls.length}...`;
+      const buf = await (await fetch(urls[i])).arrayBuffer();
+      const zip = await JSZip.loadAsync(buf);
+      const entries = Object.values(zip.files).filter((f) => !f.dir);
+      for (const f of entries) {
+        const blob = await f.async("blob");
+        const ext = f.name.split(".").pop().toLowerCase();
+        const isVideo = ["mp4", "mov", "3gp", "mkv", "webm", "m4v", "avi"].includes(ext);
+        const typed = new Blob([blob], { type: isVideo ? "video/mp4" : (ext === "png" ? "image/png" : "image/jpeg") });
+        const url = URL.createObjectURL(typed);
+        objectUrls.push(url);
+        const cell = document.createElement("div");
+        cell.className = "cell";
+        const media = document.createElement(isVideo ? "video" : "img");
+        media.src = url;
+        if (isVideo) media.muted = true; else media.loading = "lazy";
+        media.onclick = () => openViewer(url, isVideo);
+        const nm = document.createElement("div");
+        nm.className = "nm"; nm.textContent = f.name;
+        cell.append(media, nm);
+        $("mGrid").append(cell);
+        count++;
+      }
+    }
+    $("mStatus").textContent = `${count} ملف`;
+  } catch (e) {
+    $("mStatus").textContent = "تعذر التحميل: " + e.message;
+  }
+}
+
+function openViewer(url, isVideo) {
+  const body = $("vBody");
+  body.innerHTML = "";
+  const el = document.createElement(isVideo ? "video" : "img");
+  el.src = url;
+  if (isVideo) { el.controls = true; el.autoplay = true; }
+  body.append(el);
+  $("viewer").classList.add("open");
+}
+
+$("loginBtn").onclick = login;
+$("pass").addEventListener("keydown", (e) => { if (e.key === "Enter") login(); });
+$("refreshBtn").onclick = () => refresh().catch((e) => alert(e.message));
+$("logoutBtn").onclick = () => { store("rp_pass", null); location.reload(); };
+$("mClose").onclick = () => { $("modal").classList.remove("open"); $("mGrid").innerHTML = ""; clearUrls(); };
+$("vClose").onclick = () => { $("viewer").classList.remove("open"); $("vBody").innerHTML = ""; };
+
+const saved = load("rp_pass");
+if (saved) { $("pass").value = saved; login(); }
+</script>
+</body>
+</html>
